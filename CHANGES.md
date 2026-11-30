@@ -1,5 +1,26 @@
 # Changes
 
+## 2026-11-30 v0.105.0
+
+### Features
+- Added `j` and `jj` methods to `Utils::IRB::Shell` for outputting objects as
+  single-line and pretty-printed JSON, respectively, to `STDOUT`. These helpers
+  were ported back to the IRB shell after being removed from the `json` gem in
+  **3**.
+
+### Build & CI
+- Added `json` as a runtime dependency.
+- Bumped `rubygems_version` to **4.1.1**.
+- Updated `gem_hadar` development dependency minimum version to **2.27.2**.
+- Added a GitHub Pages workflow (`static.yml`) to deploy generated YARD
+  documentation to GitHub Pages on push to `master`, using Ruby **4.0** and
+  `rake doc`.
+- Registered the new workflow via `github_workflows` in `Rakefile`.
+
+### Documentation
+- Added a `## Documentation` section to `README.md` linking to the generated
+  API documentation.
+
 ## 2026-11-24 v0.104.0
 
 ### Features
