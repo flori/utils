@@ -1,3 +1,5 @@
+require 'json'
+
 module Utils::IRB::Shell
 end
 require 'utils/irb/shell/wrappers'
@@ -604,6 +606,28 @@ module Utils::IRB::Shell
     else
       $editor.full?(:edit, *files)
     end
+  end
+
+  # The j method outputs objects to STDOUT as JSON strings in the shortest
+  # form, that is on a single line.
+  #
+  # @param objs [ Array ] the objects to serialize as JSON
+  def j(*objs)
+    objs.each do |obj|
+      puts JSON::generate(obj, :allow_nan => true, :max_nesting => false)
+    end
+    nil
+  end
+
+  # The jj method outputs objects to STDOUT as pretty-printed JSON strings,
+  # with indentation across multiple lines.
+  #
+  # @param objs [ Array ] the objects to serialize as JSON
+  def jj(*objs)
+    objs.each do |obj|
+      puts JSON::pretty_generate(obj, :allow_nan => true, :max_nesting => false)
+    end
+    nil
   end
 
   if defined?(ActiveRecord::Base)
