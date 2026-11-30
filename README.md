@@ -7,6 +7,10 @@ to streamline software development workflows and automate repetitive tasks. The
 toolkit spans multiple domains including code analysis, testing automation,
 file manipulation, and system administration.
 
+## Documentation
+
+Complete API documentation is available at: [GitHub.io](https://flori.github.io/utils/)
+
 ### Key Features
 
 - **Ruby-Centric Approach**: Built leveraging Ruby's expressive syntax,
