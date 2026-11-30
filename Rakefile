@@ -35,6 +35,7 @@ GemHadar do
   dependency 'kramdown-ansi',  '>= 0.10'
   dependency 'search_ui',      '>= 0.2.0'
   dependency 'all_images',     '>= 0.12'
+  dependency 'json'
   dependency 'starscope'
   dependency 'webrick'
   dependency 'simplecov'
