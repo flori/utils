@@ -19,11 +19,10 @@ Gem::Specification.new do |s|
   s.rdoc_options = ["--title".freeze, "Utils - Some useful command line utilities".freeze, "--main".freeze, "README.md".freeze]
   s.rubygems_version = "4.1.1".freeze
   s.summary = "Some useful command line utilities".freeze
-  s.test_files = ["tests/test_helper.rb".freeze, "tests/utils_test.rb".freeze]
 
   s.specification_version = 4
 
-  s.add_development_dependency("gem_hadar".freeze, [">= 2.27.2".freeze])
+  s.add_development_dependency("gem_hadar".freeze, [">= 2.28.1".freeze])
   s.add_development_dependency("test-unit".freeze, [">= 0".freeze])
   s.add_runtime_dependency("tins".freeze, ["~> 1.51".freeze])
   s.add_runtime_dependency("term-ansicolor".freeze, ["~> 1.11".freeze])
