@@ -45,24 +45,4 @@ GemHadar do
   dependency 'simplecov'
   dependency 'debug'
   development_dependency 'test-unit'
-
-  install_library do
-    libdir = CONFIG["sitelibdir"]
-    cd 'lib' do
-      for file in Dir['**/*.rb']
-        dest = File.join(libdir, File.dirname(file))
-        mkdir_p dest
-        install(file, dest)
-      end
-    end
-    bindir = CONFIG["bindir"]
-    cd 'bin' do
-      for file in executables
-        found_first_in_path = `which #{file}`.chomp
-        found_first_in_path.empty? or rm_f found_first_in_path
-        install(file, bindir, :mode => 0755)
-      end
-    end
-    ENV['NO_GEMS'].to_i == 1 or sh 'gem install tins term-ansicolor pstree infobar mize'
-  end
 end
