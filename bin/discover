@@ -47,7 +47,11 @@ def edit_files(*paths, pick: false, wait: true)
     else
       path = paths.first
     end
-    editor.edit(path.strip)
+    if path = path.full?(&:strip)
+      editor.edit(path)
+    else
+      editor.edit
+    end
   else
     editor.wait = wait
     editor.edit(*paths)
