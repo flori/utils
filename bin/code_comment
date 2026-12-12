@@ -6,35 +6,52 @@
 #   code_comment path/to/file.rb:line_number # Generate comment for method at line
 #
 # This script analyzes Ruby source code and generates high-quality YARD comments
-# for methods using an LLM (via Ollama). It examines the surrounding context to
+# for methods using an LLM. It examines the surrounding context to
 # identify method definitions and provides comprehensive documentation including
 # descriptions, parameters, return values, and exceptions.
 #
 # Requires:
 #   - Git repository with Ruby files in lib/, spec/, or tests/ directories
-#   - Ollama server running locally or accessible via OLLAMA_URL / OLLAMA_HOST
+#   - OpenAI-compatible inference server (via UTILS_CODE_COMMENT_CAMEL)
 #   - Configuration files in ~/.config/code_comment/
 #     - system.txt: System prompt for LLM
 #     - prompt.txt: Template for comment generation
 #
-#
 # Environment variables:
-#   OLLAMA_URL: Base URL of Ollama server
-#   OLLAMA_MODEL: Model to use (default: llama3.1)
-#   OLLAMA_CLIENT: JSON client configuration
-#   OLLAMA_MODEL_OPTIONS: JSON model options
+#   UTILS_CODE_COMMENT_CAMEL: JSON blob with per-script config, e.g.
+#     {"base_url":"http://host:port","api_key"="secret","model":"qwen4-35b",
+#      "client_options":{"read_timeout":300},"model_options":{"temperature":0.1}}
 #   XDG_CONFIG_HOME: Custom config directory location
+#   CODE_COMMENT_CONTEXT_FILENAME: Path to a context_spook .rb file
+#     (default: .contexts/code_comment.rb)
 #   DEBUG: Set to 1 for verbose output and debug.log creation
 #
 # Examples:
 #   code_comment app/models/user.rb:42      # Document method at line 42
 #   code_comment lib/api/client.rb:15       # Document method at line 15
 
-require 'ollama'
-include Ollama
+require 'camel'
 require 'utils'
 include Utils::XDG
 require 'context_spook'
+require 'const_conf'
+
+module CodeCommentConfig
+  include ConstConf
+  plugin ConstConf::JSONPlugin
+
+  description 'code_comment Camel client configuration'
+  prefix 'UTILS_CODE_COMMENT'
+
+  CAMEL = set do
+    description 'JSON: base_url, model, client_options, model_options'
+    decode json
+    check do
+      value or next true
+      value.base_url.present? && value.model.present?
+    end
+  end
+end
 
 META_METHOD = /(
   (class_)?                   # Optional "class_" prefix
@@ -187,8 +204,10 @@ filename_linenumber = ARGV.shift or fail "require file_name as second argument"
 $config = Utils::ConfigFile.new
 $config.configure_from_paths
 $config_dir         = XDG_CONFIG_HOME + 'code_comment'
-base_url            = Ollama.base_url(ENV['OLLAMA_URL'] || ENV.fetch('OLLAMA_HOST'))
-model               = ENV.fetch('OLLAMA_MODEL', 'llama3.1')
+cfg                 = CodeCommentConfig::CAMEL? or
+  abort 'Need configuration UTILS_CODE_COMMENT_CAMEL env var'
+base_url            = Camel.base_url(cfg.base_url)
+model               = cfg.model
 construct, construct_type = fetch_construct(filename_linenumber)
 construct_indent          = construct[/\A( *)/, 1].size
 context_filename          = ENV.fetch(
@@ -244,21 +263,10 @@ system = $config_dir.read('system.txt', default: default_system)
 
 prompt = build_prompt(construct_type, construct, context)
 
-default_options = JSON(
-  #repeat_penalty: 1.8,
-  num_ctx: 16384,
-  num_predict: 512,
-  temperature: 0,
-  #repeat_last_n: -1,
-  ##seed: 1337,
-  top_p: 1,
-  min_p: 0.1,
-)
-
-client_config = Client::Config[**JSON.parse(ENV.fetch('OLLAMA_CLIENT', '{}'))]
+client_config = Camel::Client::Config[cfg.client_options.to_h]
 client_config.base_url = base_url
-ollama  = Client.configure_with(client_config)
-options = Options.from_hash(JSON.parse(ENV.fetch('OLLAMA_MODEL_OPTIONS', default_options)))
+client  = Camel::Client.configure_with(client_config)
+options = Camel::Options.from_hash(cfg.model_options.to_h)
 
 if ENV['DEBUG'].to_i == 1
   File.open('debug.log', ?w) do |log|
@@ -269,5 +277,5 @@ if ENV['DEBUG'].to_i == 1
   end
 end
 
-response = ollama.generate(model:, system:, prompt:, options:, stream: false, think: false).response
+response = client.generate(model:, system:, prompt:, options:, stream: false, think: false).response
 puts response.gsub(/^/) { ' ' * construct_indent }

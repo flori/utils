@@ -28,7 +28,6 @@ GemHadar do
 
   dependency 'tins',           '~> 1.51'
   dependency 'term-ansicolor', '~> 1.11'
-  dependency 'ollama-ruby',    '~> 1.26'
   dependency 'context_spook',  '~> 1.8'
   dependency 'figlet',         '~> 1.0'
   dependency 'unix_socks',     '~> 0.5'
@@ -39,6 +38,8 @@ GemHadar do
   dependency 'kramdown-ansi',  '>= 0.10'
   dependency 'search_ui',      '>= 0.2.0'
   dependency 'all_images',     '>= 0.12'
+  dependency 'camel'
+  dependency 'const_conf',     '>= 0.11'
   dependency 'json'
   dependency 'starscope'
   dependency 'webrick'

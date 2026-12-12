@@ -2,7 +2,8 @@
 #
 # Git Commit Message Generator
 #
-# Generates AI-powered commit messages based on git changes using Ollama.
+# Generates AI-powered commit messages based on git changes using an
+# OpenAI-compatible inference server via the Camel client.
 # Reads configuration from $XDG_CONFIG_HOME/commit_message/ directory.
 #
 # Usage:
@@ -11,28 +12,67 @@
 # The script automatically:
 # - Determines current git branch name
 # - Loads configuration files (system.txt, prompt.txt)
-# - Generates commit message using ollama_cli with the current diff as input
+# - Generates a commit message with the current diff as input
 #
 # Requirements:
 # - Git repository in current directory
-# - ollama_cli tool installed
-# - Ollama server running
+# - OpenAI-compatible inference server (via UTILS_COMMIT_MESSAGE_CAMEL)
 # - Configuration files in $XDG_CONFIG_HOME/commit_message/
 #
 # Configuration files:
 # - system.txt: System prompt for AI model
 # - prompt.txt: Commit message template, contains %{branch} and %{stdin}
 #
-# Environment variables (used by ollama_cli):
-# - OLLAMA_CLIENT: JSON client configuration
-# - OLLAMA_MODEL_OPTIONS: JSON model options
+# Environment variables:
+# - UTILS_COMMIT_MESSAGE_CAMEL: JSON blob with per-script config, e.g.
+#   {"base_url":"http://localhost:8080/v1","model":"llama3.1"}
+# - DEBUG: Set to 1 for verbose output
 
 require 'utils'
+require 'camel'
 include Utils::XDG
+require 'const_conf'
+require 'tins/xt'
+
+module CommitMessageConfig
+  include ConstConf
+  plugin ConstConf::JSONPlugin
+
+  description 'commit_message Camel client configuration'
+  prefix 'UTILS_COMMIT_MESSAGE'
+
+  CAMEL = set do
+    description 'JSON: base_url, model, client_options, model_options'
+    decode json
+    check do
+      value or next true
+      value.base_url.present? && value.model.present?
+    end
+  end
+end
 
 config = XDG_CONFIG_HOME + 'commit_message'
 
 branch = `git rev-parse --abbrev-ref HEAD`.chomp
-exec 'ollama_cli',
-  '-P', "branch=#{branch}",
-  '-s', config + 'system.txt', '-p', config + 'prompt.txt'
+diff   = `git diff`
+cfg    = CommitMessageConfig::CAMEL? or
+  abort 'Need configuration UTILS_COMMIT_MESSAGE_CAMEL env var'
+base_url = Camel.base_url(cfg.base_url)
+model    = cfg.model
+
+system = config.read('system.txt')
+prompt = config.read('prompt.txt').
+  named_placeholders_interpolate({ branch:, stdin: diff })
+
+if ENV['DEBUG'].to_i == 1
+  STDERR.puts "system:\n#{system}"
+  STDERR.puts "prompt:\n#{prompt}"
+end
+
+client_config = Camel::Client::Config[cfg.client_options.to_h]
+client_config.base_url = base_url
+client  = Camel::Client.configure_with(client_config)
+options = Camel::Options.from_hash(cfg.model_options.to_h)
+
+response = client.generate(model:, system:, prompt:, options:, stream: false, think: false).response
+puts response
