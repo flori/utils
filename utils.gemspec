@@ -17,7 +17,7 @@ Gem::Specification.new do |s|
   s.homepage = "http://github.com/flori/utils".freeze
   s.licenses = ["GPL-2.0".freeze]
   s.rdoc_options = ["--title".freeze, "Utils - Some useful command line utilities".freeze, "--main".freeze, "README.md".freeze]
-  s.rubygems_version = "4.1.1".freeze
+  s.rubygems_version = "4.1.2".freeze
   s.summary = "Some useful command line utilities".freeze
 
   s.specification_version = 4
@@ -34,7 +34,7 @@ Gem::Specification.new do |s|
   s.add_runtime_dependency("mize".freeze, ["~> 0.6".freeze])
   s.add_runtime_dependency("amatch".freeze, ["~> 0.6".freeze])
   s.add_runtime_dependency("kramdown-ansi".freeze, [">= 0.10".freeze])
-  s.add_runtime_dependency("search_ui".freeze, [">= 0.2.0".freeze])
+  s.add_runtime_dependency("search_ui".freeze, [">= 0.6".freeze])
   s.add_runtime_dependency("all_images".freeze, [">= 0.12".freeze])
   s.add_runtime_dependency("camel".freeze, [">= 0".freeze])
   s.add_runtime_dependency("const_conf".freeze, [">= 0.11".freeze])
