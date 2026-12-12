@@ -12,8 +12,9 @@
 #
 # Requires the search_ui (>= 0.2), amatch, and tins gems.
 #
-# If UTILS_CHARPICK_CAMEL is set, a short AI description of the selected
-# character is appended to the output.
+# If UTILS_CHARPICK_CAMEL is set:
+#   -d flag appends an AI description of the selected character.
+#   Type / in the search field to AI-narrow results.
 #
 # Environment variables:
 #   UTILS_CHARPICK_CAMEL: JSON blob with per-script config, e.g.
@@ -45,12 +46,50 @@ module CharpickConfig
       value.base_url.present? && value.model.present?
     end
   end
+
+  CANDIDATE_LIMIT = set do
+    description 'Max entries to send to the LLM for filtering'
+    default  '100'
+    decode   &:to_i
+    required true
+    check    { value > 0 }
+  end
+
+  MOST_RELEVANT = set do
+    description 'Number of top matches to return from the LLM'
+    default  '20'
+    decode   &:to_i
+    required true
+    check    { value > 0 }
+  end
 end
 
+# Replaces invalid and undefined bytes in a string with nothing,
+# ensuring the result is valid UTF-8.
+#
+# @param str [String] the string to sanitize
+#
+# @return [String] the sanitized string with invalid bytes removed
+def sanitize_utf8(str)
+  str.encode(Encoding::UTF_8, invalid: :replace, undef: :replace, replace: '')
+end
+
+# Sends a system prompt and user prompt to the LLM via `Camel::Client`
+# and returns the trimmed response text.
+#
+# @param cfg [Object] the `CharpickConfig::CAMEL` JSONConfig instance
+# @param system [String] the system prompt
+# @param prompt [String] the user prompt
+#
+# @return [String] the stripped LLM response
 def generate_description(cfg, system:, prompt:)
   if ENV['DEBUG'].to_i == 1
-    STDERR.puts "system:\n#{system}"
-    STDERR.puts "prompt:\n#{prompt}"
+    STDERR.puts <<~EOT
+      system:\n#{system}
+      prompt:\n#{prompt}
+      Press enter to continue.
+    EOT
+    STDIN.gets
   end
 
   client_config = Camel::Client::Config[cfg.client_options.to_h]
@@ -63,18 +102,65 @@ def generate_description(cfg, system:, prompt:)
   ).response.strip
 end
 
+# Generates a short AI description of a selected Unicode character.
+#
+# @param selected [Charpick::Entry] the character to describe
+#
+# @return [String, nil] the description, or `nil` if `CAMEL` is not configured
 def describe_character(selected)
   if cfg = CharpickConfig::CAMEL?
     system_prompt = <<~EOT
       You describe Unicode characters in one or two sentences. Explain what the
       glyph looks like and what it is commonly used for.
     EOT
-    prompt = "Character U+%04X '%s' (name: %s)" %
-      [ selected.codepoint, selected.char, selected.name ]
+    prompt = sanitize_utf8(
+      "Character U+%04X '%s' (name: %s)" %
+        [ selected.codepoint, selected.char, selected.name ]
+    )
     generate_description(cfg, system: system_prompt, prompt:)
   end
 end
 
+# Sends a list of candidate entries to the LLM and returns only those
+# whose codepoint appears in the response.
+#
+# The LLM is asked to pick the most relevant `U+XXXX` codepoints for
+# the given query. The response is scanned for hex codepoints and matched
+# back onto the original candidate list, preserving PairDistance order.
+#
+# @param cfg [Object] the `CharpickConfig::CAMEL` JSONConfig instance
+# @param query [String] the user's search query
+# @param candidates [Array<Charpick::Entry>] pre-scored candidate entries
+#
+# @return [Array<Charpick::Entry>] the subset of candidates the LLM selected
+def filter_entries(cfg, query, candidates)
+  listing = candidates.map { |e|
+    "U+%04X '%s' (%s)" % [ e.codepoint, e.char, e.name ]
+  }.first(CharpickConfig::CANDIDATE_LIMIT).join(?\n)
+
+  most_relevant = CharpickConfig::MOST_RELEVANT
+
+  system_prompt = <<~EOT
+    You narrow down Unicode character search results. Given a query and
+    candidates, return the most relevant codepoints.
+  EOT
+
+  prompt = <<~EOT
+    Query: #{query}\n\nCandidates:\n#{listing}
+
+    Return the U+XXXX codepoints of the #{most_relevant} most relevant matches,
+    one per line.
+  EOT
+
+  prompt = sanitize_utf8(prompt)
+
+  response = generate_description(cfg, system: system_prompt, prompt:)
+  codes = response.scan(/\bU\+(\h{4,6})\b/i).flatten.map { |h| Integer(h, 16) }
+  candidates.select { |e| codes.include?(e.codepoint) }
+end
+
+# Unicode character search backend: data loading, clipboard access,
+# and cached lookup of the UCD character database.
 module Charpick
   # A single Unicode character with its codepoint and lowercased name.
   Entry = Data.define(:codepoint, :char, :name)
@@ -103,13 +189,6 @@ module Charpick
     Net::HTTP.start(uri.host, uri.port, use_ssl: true) do |http|
       File.write(DATA_FILE, http.get(uri.request_uri).body)
     end
-  end
-
-  # Max number of result rows to render (fits the terminal height).
-  #
-  # @return [ Integer ]
-  def self.limit
-    Tins::Terminal.lines - 1
   end
 
   # Finds the first available clipboard command.
@@ -152,18 +231,38 @@ if opts[?d] && !CharpickConfig::CAMEL?
   exit 1
 end
 
-entries = Charpick.data
-limit   = Charpick.limit
+entries      = Charpick.data
+cam          = CharpickConfig::CAMEL?
+llm_filtered = nil
 
-state   = SearchUI::Search::State.new(ARGV.join(' '), 0)
+state    = SearchUI::Search::State.new(ARGV.join(' '), 0)
 selected = SearchUI::Search.new(
+  prompt: (cam ? 'Search (/ + query = AI narrow)? %s' : 'Search? %s'),
   match: -> answer {
-    return [] if answer.empty?
-    matcher = Amatch::PairDistance.new(answer.downcase)
-    entries.map { |entry| [ entry, matcher.similar(entry.name, ?-) ] }
+    if answer.empty?
+      llm_filtered = nil
+      return []
+    end
+
+    query = answer.delete(?/).strip
+    return [] if query.empty?
+
+    if answer.include?(?/) && cam
+      answer.delete!(?/)
+      matcher = Amatch::PairDistance.new(query.downcase)
+      candidates = entries.map { |e| [ e, matcher.similar(e.name, ?-) ] }
+        .select { |_, s| s > 0 }
+        .sort_by { |_, s| -s }
+        .map(&:first)
+      llm_filtered = filter_entries(cam, query, candidates)
+      return llm_filtered
+    end
+
+    pool = llm_filtered.full? || entries
+    matcher = Amatch::PairDistance.new(query.downcase)
+    pool.map { |e| [ e, matcher.similar(e.name, ?-) ] }
       .select { |_, score| score > 0 }
       .sort_by { |_, score| -score }
-      .first(limit)
       .map(&:first)
   },
   query: -> _answer, matches, selector {
