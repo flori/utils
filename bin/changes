@@ -218,7 +218,7 @@ when 'full', 'add'
 
       ## #{date} v#{tags.first}
 
-        * Start
+      - Start
     EOT
     tags.each_cons(2).with_infobar(label: 'Change', output: STDERR, show: STDERR.tty?) do |range_from, range_to|
       ary << compute_change(range_from, range_to, patch: opts[?p], context_length:)
