@@ -54,7 +54,7 @@ end
 config = XDG_CONFIG_HOME + 'commit_message'
 
 branch = `git rev-parse --abbrev-ref HEAD`.chomp
-diff   = `git diff`
+diff   = STDIN.read
 cfg    = CommitMessageConfig::CAMEL? or
   abort 'Need configuration UTILS_COMMIT_MESSAGE_CAMEL env var'
 base_url = Camel.base_url(cfg.base_url)
