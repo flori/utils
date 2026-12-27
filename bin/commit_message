@@ -53,7 +53,7 @@ end
 
 config = XDG_CONFIG_HOME + 'commit_message'
 
-branch = `git rev-parse --abbrev-ref HEAD`.chomp
+branch = `git rev-parse --abbrev-ref HEAD`.full?(:chomp) || 'n/a'
 diff   = STDIN.read
 cfg    = CommitMessageConfig::CAMEL? or
   abort 'Need configuration UTILS_COMMIT_MESSAGE_CAMEL env var'
