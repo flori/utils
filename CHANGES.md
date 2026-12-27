@@ -1,5 +1,69 @@
 # Changes
 
+## 2026-12-27 v0.106.0
+
+### Breaking
+- Migrated LLM-based scripts (`bin/changes`, `bin/code_comment`,
+  `bin/commit_message`) from `ollama-ruby` to the `camel` gem and `const_conf`
+  for configuration. Users must now set `UTILS_CHANGES_CAMEL`,
+  `UTILS_CODE_COMMENT_CAMEL`, or `UTILS_COMMIT_MESSAGE_CAMEL` environment
+  variables with JSON configuration instead of `OLLAMA_*` variables.
+- `bin/commit_message` now reads the diff from `STDIN` rather than executing
+  `git diff` internally.
+- Removed `Charpick.limit`; result count for `bin/charpick` is now governed by
+  the `MOST_RELEVANT` setting (when using LLM filtering) or is unbounded (for
+  normal search).
+- Removed the `install_library` Rake task that manually copied files to
+  `sitelibdir` and `bindir`.
+
+### Features
+- `bin/charpick`: Added LLM-assisted character narrowing via a `/` trigger in
+  the search field. This uses `PairDistance` to narrow candidates and
+  `Camel::Client` to rank and return the most relevant matches.
+- `bin/charpick`: Added a `-d` flag to append a short AI description of the
+  selected character to the output.
+- `bin/charpick`: Added `CANDIDATE_LIMIT` and `MOST_RELEVANT` settings to
+  `CharpickConfig`.
+- `bin/changes`: Added a `-m <size>` flag to override the context length
+  budget.
+
+### Fixes
+- `bin/commit_message`: Added a fallback to `'n/a'` if `git rev-parse
+  --abbrev-ref HEAD` fails.
+- `bin/charpick`: Fixed codepoint regex from `\h{4}` to `\h{4,6}` to correctly
+  match astral plane codepoints.
+- `bin/charpick`: Added `sanitize_utf8` helper to ensure valid UTF-8 in LLM
+  prompts.
+- `bin/discover`: Guarded against empty or whitespace-only paths in
+  `edit_files` to prevent passing blank strings to the editor.
+- `bin/charpick`: Fixed pool fallback logic to reset to the full entry list if
+  the LLM result is empty.
+
+### Improvements
+- `bin/charpick`: Updated `generate_description` to pause for input when
+  `DEBUG=1` is set.
+- `bin/charpick`: Suppressed stderr for `which` lookups in
+  `Charpick.clipboard`.
+- `bin/changes`: Updated changelog template to use hyphens (`-`) instead of
+  asterisks (`*`) for bullet markers.
+- `bin/code_comment`: Added support for `CODE_COMMENT_CONTEXT_FILENAME`
+  environment variable.
+
+### Build & CI
+- Removed `ollama-ruby` dependency.
+- Added `camel` and `const_conf` dependencies.
+- Bumped `gem_hadar` development dependency to **3.0.2**.
+- Updated `rubygems_version` to **4.1.4**.
+- Bumped `search_ui` minimum version requirement to **0.6**.
+- Removed obsolete `test_files` attribute from `utils.gemspec`.
+
+### Documentation
+- Added YARD documentation to `bin/charpick` methods (`sanitize_utf8`,
+  `generate_description`, `describe_character`, `filter_entries`).
+- Updated header comments in `bin/changes`, `bin/code_comment`,
+  `bin/commit_message`, and `bin/charpick` to reflect new environment variables
+  and configuration requirements.
+
 ## 2026-11-30 v0.105.0
 
 ### Features
